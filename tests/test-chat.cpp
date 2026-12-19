@@ -1173,6 +1173,7 @@ struct peg_test_case {
     bool                         expect_reconstruction = false;
     bool                         expect_grammar        = false;
     std::vector<std::string>     expect_rules;
+    std::vector<std::string>     forbid_rules;
 };
 
 // Global template filter for --template flag
@@ -1248,6 +1249,13 @@ static void test_peg_parser(common_chat_templates *                      tmpls,
     for (const auto & rule : tc.expect_rules) {
         if (!parser.has_rule(rule)) {
             LOG_ERR("Missing rule: %s\n", rule.c_str());
+            common_log_flush(common_log_main());
+            throw std::runtime_error("Test failed");
+        }
+    }
+    for (const auto & rule : tc.forbid_rules) {
+        if (parser.has_rule(rule)) {
+            LOG_ERR("Unexpected rule: %s\n", rule.c_str());
             common_log_flush(common_log_main());
             throw std::runtime_error("Test failed");
         }
@@ -1711,6 +1719,11 @@ class peg_test_builder {
 
     peg_test_builder & expect_rules(std::vector<std::string> rules) {
         tc_.expect_rules = std::move(rules);
+        return *this;
+    }
+
+    peg_test_builder & forbid_rules(std::vector<std::string> rules) {
+        tc_.forbid_rules = std::move(rules);
         return *this;
     }
 
@@ -7860,6 +7873,20 @@ static void test_template_output_peg_parsers(bool detailed_debug) {
             .expect_grammar()
             .run();
 
+        // A named tool (tool_choice {"type": "function", ...}): only that tool can be called
+        {
+            common_chat_tool_choice named(COMMON_CHAT_TOOL_CHOICE_REQUIRED);
+            named.allowed = { "special_function" };
+            tst.test(" to=special_function<|message|>" + call_markup)
+                .tools({ python_tool, special_function_tool })
+                .tool_choice(named)
+                .reasoning_format(COMMON_REASONING_FORMAT_AUTO)
+                .expect(message_assist_call)
+                .expect_rules({ "tool-1" })
+                .forbid_rules({ "tool-0" })
+                .run();
+        }
+
         // A tool call as the first message of the turn: "<|start|>assistant" is the
         // generation prompt, so the output starts at " to=".
         tst.test(" to=special_function<|message|>" + call_markup)
@@ -8021,6 +8048,20 @@ static void test_template_output_peg_parsers(bool detailed_debug) {
             .reasoning_format(COMMON_REASONING_FORMAT_AUTO)
             .expect(message_assist)
             .run();
+
+        // A named tool (tool_choice {"type": "function", ...}): only that tool can be called
+        {
+            common_chat_tool_choice named(COMMON_CHAT_TOOL_CHOICE_REQUIRED);
+            named.allowed = { "special_function" };
+            tst.test(" to=special_function<|message|>" + call_markup)
+                .tools({ python_tool, special_function_tool })
+                .tool_choice(named)
+                .reasoning_format(COMMON_REASONING_FORMAT_AUTO)
+                .expect(message_assist_call)
+                .expect_rules({ "tool-1" })
+                .forbid_rules({ "tool-0" })
+                .run();
+        }
 
         // Thinking disabled with tools: the model writes its own header
         tst.test(" to=special_function<|message|>" + call_markup)
