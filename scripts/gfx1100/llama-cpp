@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# local llama.cpp server: llama-server router as systemd user unit llama-cpp.service
+set -eu
+URL=http://127.0.0.1:8081
+MODEL=muse-glimmer
+UNIT=llama-cpp.service
+
+api() { curl -sf -X POST "$URL$1" -H 'content-type: application/json' -d "{\"model\":\"$MODEL\"}"; echo; }
+wait_up() {
+    for _ in $(seq 1 30); do curl -sf "$URL/health" >/dev/null && return 0; sleep 1; done
+    echo "server not up after 30s, see: llama-cpp log" >&2; return 1
+}
+
+case "${1:-status}" in
+    start)   systemctl --user start "$UNIT" && wait_up && echo "started (model loads on first request or 'llama-cpp load')" ;;
+    stop)    systemctl --user stop "$UNIT" && echo stopped ;;
+    restart) systemctl --user restart "$UNIT" && wait_up && echo restarted ;;
+    load)    systemctl --user is-active -q "$UNIT" || { systemctl --user start "$UNIT"; wait_up; }
+             api /models/load
+             for _ in $(seq 1 600); do
+                 st=$(curl -sf "$URL/models" | python3 -c "import json,sys;print(next((m['status']['value'] for m in json.load(sys.stdin)['data'] if m['id']=='$MODEL'),'?'))")
+                 [ "$st" = loaded ] && { echo loaded; exit 0; }
+                 [ "$st" = unloaded ] && { echo "load failed, see: llama-cpp log" >&2; exit 1; }
+                 sleep 1
+             done
+             echo "still $st after 600s" >&2; exit 1 ;;
+    unload)  api "/models/unload?wait=1" ;;
+    status)  echo "service: $(systemctl --user is-active "$UNIT" || true)"
+             curl -sf "$URL/models" | python3 -c "import json,sys;[print(f\"model:   {m['id']} {m['status']['value']}\") for m in json.load(sys.stdin)['data']]" 2>/dev/null || true
+             amd-smi metric -m 2>/dev/null | grep -m2 -E "VRAM_(USED|TOTAL)" || rocm-smi --showmeminfo vram 2>/dev/null | grep -E "Used Memory" ;;
+    log)     journalctl --user -u "$UNIT" -n "${2:-50}" --no-pager -o cat ;;
+    *)       echo "usage: llama-cpp {start|stop|restart|load|unload|status|log [N]}" >&2; exit 2 ;;
+esac
