@@ -42,12 +42,15 @@ DFlash speed depends on the output: a free-form chat answer runs at about 70 t/s
 
 ### Local server (`scripts/gfx1100`)
 
-[`scripts/gfx1100`](scripts/gfx1100) runs `llama-server` in router mode as a systemd user unit, with lazy model loading, on `127.0.0.1:8081`. The preset `models.ini` serves Muse Glimmer 1.5 30B with DFlash, LoRA, vision (mmproj) and 512K context through KVMem. Paths in the preset and the unit are for the author's machine; edit them for yours.
+[`scripts/gfx1100`](scripts/gfx1100) runs `llama-server` in router mode as a systemd user unit, with lazy model loading, on `127.0.0.1:8081`. The preset `models.ini` serves Muse Glimmer 1.5 30B with DFlash, LoRA, vision (mmproj) and 512K context through KVMem. The repo files use `/path/to/...` placeholders. Copy the preset and fill in your model paths, and set the `llama-server` path with a systemd drop-in, so local paths stay out of git.
 
 ```sh
 ln -s "$PWD/scripts/gfx1100/llama-cpp" ~/.local/bin/llama-cpp
-mkdir -p ~/.config/llama-cpp && ln -s "$PWD/scripts/gfx1100/models.ini" ~/.config/llama-cpp/models.ini
+mkdir -p ~/.config/llama-cpp && cp scripts/gfx1100/models.ini ~/.config/llama-cpp/models.ini
+# edit ~/.config/llama-cpp/models.ini: replace /path/to/models/ with your model directory
 systemctl --user link "$PWD/scripts/gfx1100/llama-cpp.service"
+systemctl --user edit llama-cpp.service   # add the override below
+systemctl --user daemon-reload
 
 llama-cpp start     # start the router; the model loads on the first request
 llama-cpp load      # load the model now
@@ -55,6 +58,14 @@ llama-cpp status    # service, model and VRAM state
 llama-cpp unload    # release VRAM, keep the router
 llama-cpp stop      # stop the service
 llama-cpp log 100   # last 100 journal lines
+```
+
+Override for `systemctl --user edit llama-cpp.service` (the empty `ExecStart=` clears the one from the unit):
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/your/build/bin/llama-server --host 127.0.0.1 --port 8081 --models-preset %h/.config/llama-cpp/models.ini --models-max 1
 ```
 
 The server speaks the OpenAI API with model id `muse-glimmer`, so any OpenAI-compatible client (for example the pi coding agent with an `openai-completions` provider at `http://127.0.0.1:8081/v1`) can use it. With mmproj loaded, VRAM peaks at about 21.0 of 21.5 GB; remove the `mmproj` line if you hit OOM.

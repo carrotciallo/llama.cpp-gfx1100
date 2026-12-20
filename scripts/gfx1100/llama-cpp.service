@@ -5,7 +5,7 @@ After=network-online.target
 [Service]
 Type=simple
 Environment=LLAMA_KVMEM_BUDGET=32768
-ExecStart=/mnt/optane/cmake-build/llama.cpp-gfx1100/bin/llama-server --host 127.0.0.1 --port 8081 --models-preset %h/.config/llama-cpp/models.ini --models-max 1
+ExecStart=/path/to/llama.cpp/build/bin/llama-server --host 127.0.0.1 --port 8081 --models-preset %h/.config/llama-cpp/models.ini --models-max 1
 Restart=on-failure
 RestartSec=3
 KillMode=mixed
