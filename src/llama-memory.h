@@ -93,6 +93,10 @@ struct llama_memory_context_i {
     // get the current ubatch
     virtual const llama_ubatch & get_ubatch() const = 0;
 
+    // hook called after graph compute finishes for the current ubatch
+    virtual bool needs_post_compute() const { return false; }
+    virtual void post_compute(const llm_graph_result * res) { (void) res; }
+
     // get the status of the memory context - used for error handling and checking if any updates would be applied
     virtual llama_memory_status get_status() const = 0;
 };

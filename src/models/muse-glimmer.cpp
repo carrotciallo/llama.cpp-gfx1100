@@ -1,4 +1,5 @@
 #include "models.h"
+#include "../llama-kv-cache-kvmem.h"
 
 void llama_model_muse_glimmer::load_arch_hparams(llama_model_loader & ml) {
     ml.get_key(LLM_KV_ATTENTION_LAYERNORM_RMS_EPS, hparams.f_norm_rms_eps);
@@ -99,6 +100,17 @@ llama_model_muse_glimmer::graph::graph(const llm_graph_params & params)
             Kcur = build_norm(Kcur, model.layers[il].attn_k_norm, NULL, LLM_NORM_RMS, il);
             cb(Qcur, "Qcur_normed", il);
             cb(Kcur, "Kcur_normed", il);
+
+            if (!hparams.is_swa(il) && il < n_layer - 1 && llama_kvmem_active_in_process() && n_tokens > 16) {
+                const int64_t n_q = std::min<int64_t>(32, n_tokens);
+                ggml_tensor * q_tail = ggml_view_3d(
+                        ctx0, Qcur, n_embd_head, n_head, n_q, Qcur->nb[1], Qcur->nb[2],
+                        (size_t) (n_tokens - n_q) * Qcur->nb[2]);
+                q_tail = ggml_cont(ctx0, q_tail);
+                ggml_set_output(q_tail);
+                ggml_build_forward_expand(gf, q_tail);
+                res->t_q_kvmem[il] = q_tail;
+            }
 
             Qcur = build_rope(Qcur, inp_pos, il);
             cb(Qcur, "Qcur_rope", il);

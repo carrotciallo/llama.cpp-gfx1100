@@ -2756,6 +2756,11 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
             }
         }
 
+        if (mctx->needs_post_compute()) {
+            synchronize();
+            mctx->post_compute(res);
+        }
+
         // plot the computation graph in dot format (for debugging purposes)
         //if (n_past%100 == 0) {
         //    ggml_graph_dump_dot(gf, NULL, "llama.dot");

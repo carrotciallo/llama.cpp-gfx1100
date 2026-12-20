@@ -1301,6 +1301,45 @@ ggml_tensor * llama_kv_cache::get_k_storage(int32_t il) const {
     return layers[ikv].k;
 }
 
+ggml_tensor * llama_kv_cache::get_v_storage(int32_t il) const {
+    const int32_t ikv = map_layer_ids.at(il);
+
+    return layers[ikv].v;
+}
+
+uint32_t llama_kv_cache::kvmem_insert_cells(llama_seq_id seq_id, const llama_pos * pos, uint32_t n) {
+    GGML_ASSERT(seq_id >= 0 && (size_t) seq_id < seq_to_stream.size());
+    const uint32_t s = seq_to_stream[seq_id];
+    auto & cells = v_cells[s];
+    const uint32_t sz = cells.size();
+
+    if (n == 0 || n > sz) {
+        return UINT32_MAX;
+    }
+
+    uint32_t run = 0;
+    uint32_t start = 0;
+    for (uint32_t i = 0; i < sz; ++i) {
+        if (cells.is_empty(i)) {
+            if (run == 0) {
+                start = i;
+            }
+            if (++run == n) {
+                for (uint32_t k = 0; k < n; ++k) {
+                    cells.pos_set(start + k, pos[k]);
+                    cells.seq_add(start + k, seq_id);
+                }
+                v_heads[s] = (start + n) % sz;
+                return start;
+            }
+        } else {
+            run = 0;
+        }
+    }
+
+    return UINT32_MAX;
+}
+
 const llama_kv_cells & llama_kv_cache::get_cells(llama_seq_id seq_id) const {
     GGML_ASSERT(seq_id >= 0 && (size_t) seq_id < seq_to_stream.size());
 

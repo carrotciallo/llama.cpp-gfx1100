@@ -10,6 +10,7 @@
 
 #include "llama-kv-cache.h"
 #include "llama-kv-cache-iswa.h"
+#include "llama-kv-cache-kvmem.h"
 #include "llama-memory-hybrid.h"
 #include "llama-memory-hybrid-iswa.h"
 #include "llama-memory-hybrid-idx.h"
@@ -3199,6 +3200,32 @@ llama_memory_i * llama_model::create_memory_attn(const llama_memory_params & par
 
     if (hparams.swa_type != LLAMA_SWA_TYPE_NONE) {
         GGML_ASSERT(hparams.is_swa_any());
+
+        bool has_base_layers = false;
+        for (uint32_t il = 0; il < hparams.n_layer(); ++il) {
+            if (!hparams.is_swa(il)) {
+                has_base_layers = true;
+                break;
+            }
+        }
+
+        if (has_base_layers && llama_kvmem_is_enabled(cparams) && !layers.share && cparams.ctx_other == nullptr) {
+            return new llama_kv_cache_kvmem_iswa(
+                    *this,
+                    params.no_alloc,
+                    params.type_k,
+                    params.type_v,
+                    !cparams.flash_attn,
+                    cparams.offload_kqv,
+                    cparams.kv_unified,
+                    cparams.n_ctx_seq,
+                    cparams.n_seq_max,
+                    cparams.n_ubatch,
+                    nullptr,
+                    filter,
+                    layers.reuse,
+                    layers.share);
+        }
 
         return new llama_kv_cache_iswa(
                 *this,
