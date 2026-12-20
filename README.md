@@ -2,7 +2,7 @@
 
 A fork of [llama.cpp](https://github.com/ggml-org/llama.cpp) tuned for AMD RDNA3 (gfx1100, Radeon RX 7900 XTX / XT / GRE) on the HIP backend.
 
-`master` is upstream `master` plus a small set of fork commits on top. Everything upstream offers still works the same way; for general usage, models, backends and APIs, read the [upstream README](https://github.com/ggml-org/llama.cpp#readme) and the [docs](docs/).
+`master` branched from upstream `master` at `cd2112da8` and carries a small set of fork commits on top. It does not follow upstream as a whole; only selected upstream commits are picked in (see [Syncing with upstream](#syncing-with-upstream)). Everything upstream offers still works the same way; for general usage, models, backends and APIs, read the [upstream README](https://github.com/ggml-org/llama.cpp#readme) and the [docs](docs/).
 
 ## What is different
 
@@ -109,7 +109,9 @@ With mmproj loaded, VRAM peaks at about 21.0 of 21.5 GB on a 20 GB card. Remove 
 
 ## Syncing with upstream
 
-Fork commits sit on top of upstream `master`, with no merge commits. To sync, rebase the fork commits onto a new upstream `master`. When upstream merges #35191 or #35283, drop the cherry-picked commits and take upstream's version; expect conflicts in `common/parsers/muse.cpp` and `tests/test-chat.cpp`. This README replaces upstream's, so always keep the fork's version on conflict.
+The fork does not rebase onto or merge upstream `master`. It takes only the upstream commits that help on gfx1100 (HIP backend fixes and speedups, model and parser fixes in use here), with `git cherry-pick -x` so each commit records its upstream source. Skip changes that only touch other backends or platforms.
+
+The Muse parser fixes come from #35191 and #35283, which were open when picked. If upstream merges them with different content, replace the picked commits with upstream's final version; expect conflicts in `common/parsers/muse.cpp` and `tests/test-chat.cpp`. This README replaces upstream's, so keep the fork's version if a picked commit touches it.
 
 ## License
 
