@@ -14,3 +14,6 @@ void ggml_cuda_op_mul_mat_vec_f(
 
 bool ggml_cuda_should_use_mmvf(const ggml_tensor * src0, ggml_type type_src1, ggml_type type_dst, int cc, int warp_size, int64_t ne11,
     bool mul_mat_id, int64_t nchannels_y = 1);
+
+bool ggml_cuda_try_mul_mat_small_k_f32(ggml_backend_cuda_context & ctx,
+    const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst);

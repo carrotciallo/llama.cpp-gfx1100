@@ -1157,3 +1157,83 @@ bool ggml_cuda_should_use_mmvf(const ggml_tensor * src0, ggml_type type_src1, gg
             return false;
     }
 }
+
+static __global__ void mul_mat_k1_f32_vec4(
+        const float4 * __restrict__ src0,
+        const float  * __restrict__ src1,
+        float4       * __restrict__ dst,
+        const int nrows4,
+        const int ncols) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= nrows4) {
+        return;
+    }
+    const int col = blockIdx.y;
+    const float s = src1[col];
+    const float4 v = src0[i];
+    dst[col * nrows4 + i] = make_float4(v.x * s, v.y * s, v.z * s, v.w * s);
+}
+
+static __global__ void mul_mat_small_k_f32(
+        const float * __restrict__ src0,
+        const float * __restrict__ src1,
+        float       * __restrict__ dst,
+        const int K,
+        const int M,
+        const int N) {
+    const int row = blockIdx.x * blockDim.x + threadIdx.x;
+    if (row >= M) {
+        return;
+    }
+    const int col = blockIdx.y;
+    const float * a = src0 + (size_t) row * K;
+    const float * b = src1 + (size_t) col * K;
+    float acc = 0.0f;
+    for (int k = 0; k < K; ++k) {
+        acc += a[k] * b[k];
+    }
+    dst[(size_t) col * M + row] = acc;
+}
+
+bool ggml_cuda_try_mul_mat_small_k_f32(ggml_backend_cuda_context & ctx,
+        const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst) {
+    if (src0->type != GGML_TYPE_F32 || src1->type != GGML_TYPE_F32 || dst->type != GGML_TYPE_F32) {
+        return false;
+    }
+    if (src0->ne[2] != 1 || src0->ne[3] != 1 || src1->ne[2] != 1 || src1->ne[3] != 1) {
+        return false;
+    }
+    if (src0->ne[0] > 16 || src1->ne[1] > 16) {
+        return false;
+    }
+    if (!ggml_is_contiguous(src0) || !ggml_is_contiguous(src1) || !ggml_is_contiguous(dst)) {
+        return false;
+    }
+
+    const int K = (int) src0->ne[0];
+    const int M = (int) src0->ne[1];
+    const int N = (int) src1->ne[1];
+    cudaStream_t stream = ctx.stream();
+
+    constexpr int block = 256;
+    if (K == 1 && (M % 4) == 0 &&
+            ((uintptr_t) src0->data % 16) == 0 &&
+            ((uintptr_t) dst->data  % 16) == 0) {
+        const int nrows4 = M / 4;
+        const dim3 grid((nrows4 + block - 1) / block, N, 1);
+        mul_mat_k1_f32_vec4<<<grid, block, 0, stream>>>(
+                (const float4 *) src0->data,
+                (const float  *) src1->data,
+                (float4       *) dst->data,
+                nrows4, N);
+        return true;
+    }
+
+    const dim3 grid((M + block - 1) / block, N, 1);
+    mul_mat_small_k_f32<<<grid, block, 0, stream>>>(
+            (const float *) src0->data,
+            (const float *) src1->data,
+            (float       *) dst->data,
+            K, M, N);
+    return true;
+}

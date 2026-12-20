@@ -1941,12 +1941,11 @@ ggml_tensor * llm_graph_context::build_lora_mm(
         const float adapter_scale = lora.second;
         const float scale = lw->get_scale(lora.first->alpha, adapter_scale);
 
-        ggml_tensor * ab_cur = ggml_mul_mat(
-                ctx0, lw->b,
-                ggml_mul_mat(ctx0, lw->a, cur)
-                );
-
-        ab_cur = ggml_scale(ctx0, ab_cur, scale);
+        ggml_tensor * a_cur = ggml_mul_mat(ctx0, lw->a, cur);
+        if (scale != 1.0f) {
+            a_cur = ggml_scale(ctx0, a_cur, scale);
+        }
+        ggml_tensor * ab_cur = ggml_mul_mat(ctx0, lw->b, a_cur);
         res = ggml_add(ctx0, res, ab_cur);
     }
 
